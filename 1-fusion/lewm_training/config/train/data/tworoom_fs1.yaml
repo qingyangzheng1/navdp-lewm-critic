@@ -1,0 +1,37 @@
+# Fixed LeWM training data configuration (navdp trajectories with three materials, more challenging and with a broader distribution than the original simple task)
+# The root key must be dataset: (by default, - data: tworoom will place it under cfg.data)
+dataset:
+  # Sequence length = number of prediction steps + history length (history_size=3, num_preds=1 -> 4)
+  num_steps: ${eval:'${wm.num_preds} + ${wm.history_size}'}
+  frameskip: 1
+  # Pixel ImageNet normalization mode (choose one of three, top-down priority):
+  #   gpu_img_norm=True  -> pixels remain uint8 through DataLoader; training steps are normalized on the GPU (preferred;
+  #                         DataLoader throughput is limited by byte count ~300MB/s; this saves 4x transfer)
+  #   fast_img_norm=True -> vectorized CPU version (bit-for-bit identical to stable_pretraining)
+  #   both False         -> original stable_pretraining ToImage+Resize (per-frame Python loop, slowest)
+  gpu_img_norm: True
+  fast_img_norm: False
+  # Three material h5 files (absolute paths; HDF5Dataset will automatically append .h5 and ignore cache_dir)
+  filenames:
+    - "<REPO_ROOT>/<DATA_ROOT>/replica_trajectory_test/navdp_replica"
+    - "<REPO_ROOT>/<DATA_ROOT>/hssd_trajectory_test/navdp_hssd"
+    - "<REPO_ROOT>/<DATA_ROOT>/matterport_trajectory_test/navdp_matterport"
+  keys_to_load:
+    - pixels
+    - action
+  # Only cache actions (very small); pixels use lazy loading via h5 to avoid loading several GB of images into memory
+  keys_to_cache:
+    - action
+  # ---- uncompressed memmap cache (preferred) ----
+  # Generated in a single parallel conversion by pack_h5.py (default output: /dev/shm/lewm_cache, zero disk usage).
+  # Reason: the pixels in h5 are LZF-compressed; decompression with a single process yields only ~47MB/s and becomes a bottleneck; after conversion, the training loop
+  # does not decompress at all, and clip reads use memory bandwidth. key = basename with the h5 prefix (navdp_replica, etc.).
+  packed_cache:
+    enabled: True
+    cache_dir: "/dev/shm/lewm_cache"
+    max_clips_per_material: null   # null = use all clips for this material (total 2.22M, cache 0.365TB)
+  # ---- RAM cache subset (fallback; effective only when packed_cache is disabled)----
+  ram_cache:
+    enabled: False
+    target_clips: 1500000
+    seed: 3072

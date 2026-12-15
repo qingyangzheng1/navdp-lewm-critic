@@ -1,0 +1,76 @@
+defaults:
+  - _self_
+  - data: tworoom
+
+# OPF-off Baseline: **identical word-for-word** to lewm_opf.yaml, with only two changes
+#   ① output_model_name -> lewm_opfoff (to avoid collision with OPF'sckpt / resume paths)
+#   ② wm.opf.enabled: False (the sole independent variable in this baseline)
+# Purpose: Under the same data (2.22M clips with three materials), same seed, and same 10 epochs, determine whether "strengthening of directional signals" can be attributed to OPF.
+output_model_name: lewm_opfoff
+subdir: ${hydra:job.id}
+
+num_workers: 8
+train_split: 0.9
+seed: 3072
+img_size: 224
+patch_size: 14
+encoder_scale: tiny
+dump_object: True
+
+trainer:
+  max_epochs: 50
+  devices: auto
+  accelerator: gpu
+  precision: bf16
+  gradient_clip_val: 1.0
+  check_val_every_n_epoch: 5
+
+loader:
+  batch_size: 256
+  num_workers: ${num_workers}
+  persistent_workers: True
+  prefetch_factor: 4
+  pin_memory: True
+
+optimizer:
+  type: AdamW
+  lr: 5e-5
+  weight_decay: 1e-3
+
+wandb:
+  enabled: False
+  config:
+    project: lewm
+    name: ${output_model_name}
+    id: ${subdir}
+    resume: allow
+    log_model: False
+
+wm:
+  type: lewm
+  history_size: 3
+  num_preds: 1
+  embed_dim: 192
+  opf:
+    enabled: False           # ★ The sole independent variable in this baseline (OPF disabled → reverting to original LeWM behavior)
+    num_factors: 4
+    factor_dim: 48
+    weight_orth: 1.0
+    weight_fac: 1.0
+    weight_enc: 0.0
+    min_std: 0.1
+
+predictor:
+  depth: 6
+  heads: 16
+  mlp_dim: 2048
+  dim_head: 64
+  dropout: 0.1
+  emb_dropout: 0.0
+
+loss:
+  sigreg:
+    weight: 0.09
+    kwargs:
+      knots: 17
+      num_proj: 1024
