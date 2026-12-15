@@ -90,13 +90,51 @@ bash demo/run.sh          # start server -> one frame -> plots -> stop
 Environment: Python 3.10+, PyTorch 2.4 (tested with CUDA 11.8). One GPU is enough for inference; training the 15M-parameter world model takes a few hours on a single GPU.
 Closed-loop evaluation additionally requires Habitat-Lab / Habitat-Sim, which are not part of `requirements.txt`; install them following the official Habitat instructions and point `WB_PY_HABITAT` at that interpreter.
 
+## Upstream projects
+
+This repository re-implements and extends two open-source projects; their repositories are the authoritative source of the base policy, the world model, and the original trajectories:
+
+- **NavDP** — *Learning Sim-to-Real Navigation Diffusion Policy with Privileged Information Guidance* (ICRA 2026). Code: <https://github.com/Sage-PhysicalAI/NavDP>. We reuse its image-goal diffusion policy and keep its built-in critic as the baseline.
+- **LeWM (LeWorldModel)** — *Stable End-to-End Joint-Embedding Predictive Architecture from Pixels*. Code: <https://github.com/lucas-maes/le-wm> (MIT); project page: <https://le-wm.github.io/>; checkpoints and data: <https://huggingface.co/collections/quentinll/lewm>. We reuse its JEPA architecture as the world model.
+
+Everything else — the three variants, the normalization fix, and all paired evaluations — is implemented in this repository.
+
 ## Weights and datasets
 
-**Not included** (weights several GB, datasets ~800 GB, plus upstream licenses).
+No large assets are shipped (weights ~1 GB; scene assets and trajectories ~800 GB). All three variants use the **same official NavDP policy checkpoint**; only the world-model weights differ.
 
-- **Weights**: put them anywhere and set `WB_WEIGHTS_DIR` (default `<variant>/weights`). Each variant README lists the required filenames. Train them with the training code here, request from the author for research use, or use the upstream checkpoints.
-- **Datasets**: Replica, HSSD, Matterport3D — public, must be converted to Habitat format. Trajectory data comes from the official NavDP release.
-- `demo/` needs **no dataset** (it ships one episode's single frame); it does need weights.
+### Weights per variant
+
+| Variant | NavDP policy (official, not trained here) | LeWM world model + value head (train with this repository) |
+|---|---|---|
+| `1-fusion` | `navdp-cross-modal.ckpt` | `lewm_epoch_10_object.ckpt` + `value_head_rollout_weights.pt` |
+| `2-inverse-dynamics` | `navdp-cross-modal.ckpt` | `lewm_invdyn.ckpt` + a value head retrained as in `1-fusion` (the inverse-dynamics head is stripped after training) |
+| `3-opf` | `navdp-cross-modal.ckpt` | `lewm_opf_fs1_epoch_10_object.ckpt` + `value_head_weights.pt` (BatchNorm1d; load with `brain_server_opf.py`) |
+
+**NavDP policy weights — official, not trained here.** Every inference server loads `weights/navdp-cross-modal.ckpt`. Obtain this checkpoint from the official NavDP release linked above and place it in `<variant>/weights/` (or point `WB_WEIGHTS_DIR` at the directory containing it). Our contribution begins *after* this policy: it is kept fixed and only the scoring of the 64 sampled trajectories changes.
+
+**LeWM weights — train them yourself with the code here.** None of the world-model or value-head checkpoints listed above are distributed in this repository; each variant README gives the exact training command. The two later variants rebuild the world model from `1-fusion`:
+
+- `2-inverse-dynamics` warm-starts from the fusion world model and fine-tunes with an inverse-dynamics auxiliary loss (`wm.inv_dyn.enabled=True`);
+- `3-opf` retrains with orthogonal factor projection enabled (`wm.opf.enabled=True`). Its checkpoint uses BatchNorm1d and must be loaded with `brain_server_opf.py` (`WB_NORM=batch`), not the generic `brain_server.py` which hardcodes LayerNorm.
+
+### Datasets
+
+Closed-loop evaluation uses three Habitat scene datasets. They are public but each has its own access terms; **download them from the official sources below** (none are included here).
+
+| Name in this repo | Full dataset name | Official source | Access |
+|---|---|---|---|
+| Replica | **Replica Dataset: A Digital Replica of Indoor Spaces** (Straub et al., 2019) | <https://github.com/facebookresearch/Replica-Dataset> | request form; includes a Habitat-compatible export |
+| HSSD | **Habitat Synthetic Scenes Dataset (HSSD)** (Khanna et al., 2023) | project page <https://3dlg-hcvc.github.io/hssd/>; Habitat-ready copy <https://huggingface.co/datasets/hssd/hssd-hab> | gated on HuggingFace, CC BY-NC 4.0 |
+| Matterport3D (MP3D) | **Matterport3D: Learning from RGB-D Data in Indoor Environments** (Chang et al., 3DV 2017) | <https://niessner.github.io/Matterport/>; download tool <https://github.com/niessner/Matterport> | academic access request; use `python download_mp.py --task habitat` plus the Habitat scene config |
+
+Note: MP3D in this repository is **Matterport3D**, not the newer HM3D (Habitat-Matterport 3D Research Dataset). They are different datasets and are not interchangeable.
+
+**Trajectories and episode definitions** come from the original NavDP release: `traj_data/<material>/<scene>/trajectory_<k>/` provides the start/goal poses and expert actions (~525 GB in total). Point `NAVDP_TRAJ_ROOT` at the directory containing `traj_data`; the placeholder in `wb_closedloop_eval.py` is `<REPO_ROOT>/<DATA_ROOT>/traj_data`.
+
+**World-model training data** are HDF5 tables converted from those trajectories: `replica_trajectory_test/navdp_replica.h5`, `hssd_trajectory_test/navdp_hssd.h5`, and `matterport_trajectory_test/navdp_matterport.h5`. Override the placeholder paths in `lewm_training/config/train/data/tworoom.yaml` via `data.dataset.filenames=[...]`, or set `WB_H5` when training the value head. Habitat-Lab / Habitat-Sim are installed separately (<https://github.com/facebookresearch/habitat-lab>); point `WB_PY_HABITAT` at that interpreter.
+
+`demo/` needs **no dataset** (it ships one episode's single frame) but it does need the weights above.
 
 ## License
 
@@ -111,6 +149,9 @@ This repository is released under **CC BY-NC-SA 4.0**. Full text: <https://creat
 
 - NavDP: *NavDP: Learning Sim-to-Real Navigation Diffusion Policy with Privileged Information Guidance* (ICRA 2026)
 - LeWM: *LeWorldModel: Stable End-to-End Joint-Embedding Predictive Architecture from Pixels*
+- Replica: *The Replica Dataset: A Digital Replica of Indoor Spaces* (arXiv:1906.05797, 2019)
+- HSSD: *Habitat Synthetic Scenes Dataset* (3DLG-HCVC, 2023)
+- Matterport3D: *Matterport3D: Learning from RGB-D Data in Indoor Environments* (3DV 2017)
 
 ## Disclaimer
 

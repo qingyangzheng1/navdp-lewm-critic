@@ -132,7 +132,15 @@ the policy internally uses `np.concatenate` to concatenate the goal image with t
 once switched, `/step` raises `TypeError: expected Tensor as element 0 in argument 0, but got numpy.ndarray` (HTTP 500).
 The two files differ in only 3 places, `torch.cat` → `np.concatenate`; the network structures are identical.
 
-Weights must be prepared by the user. `WB_WEIGHTS_DIR` points to the weight directory (default `<variant>/weights`); `WB_WM_CKPT` / `WB_VH_CKPT` can override individual files.
+## Weights — what is official and what you train
+
+| File | Source |
+|---|---|
+| `weights/navdp-cross-modal.ckpt` | **Official NavDP release** (<https://github.com/Sage-PhysicalAI/NavDP>). Download it and place it here; it is not trained in this repository. |
+| `weights/lewm_epoch_10_object.ckpt` | **Train here** with `lewm_training/train.py` (see the training command above). |
+| `weights/value_head_rollout_weights.pt` | **Train here** with `code/value_head/train_value_head_rollout.py`. |
+
+`WB_WEIGHTS_DIR` points to the weight directory (default `<variant>/weights`); `WB_WM_CKPT` / `WB_VH_CKPT` override individual files. Scene datasets and trajectories are listed in the root README under "Datasets".
 
 ## One-click demo
 
