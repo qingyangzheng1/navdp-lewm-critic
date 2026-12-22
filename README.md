@@ -4,7 +4,7 @@
 
 | At a glance | |
 |---|---|
-| **What** | Replace the built-in critic of **NavDP** (an image-goal navigation policy) with a value head from **LeWM** (Le World Model, a JEPA-based world model), then measure closed-loop navigation in Habitat. |
+| **What** | Replace the built-in critic of **NavDP** (an image-goal navigation policy) — the module that scores candidate trajectories — with a value head from **LeWM** (Le World Model, a JEPA-based world model), then measure closed-loop navigation in Habitat. |
 | **Headline** | No significant success-rate gain. The bottleneck is not world-model prediction but **direction read-out**: latent distance correlates with goal distance at **0.970**, yet direction error is **17.20°** (worse than the 15.68° trivial baseline). Give the direction geometrically and success jumps from **72.4% to 96.5%**. |
 | **Why it matters** | A reusable protocol for deciding whether a world model actually helps a policy: same-episode paired control, McNemar tests, and an honest analysis of negative results. |
 | **Read next** | [中文版 README](README_zh.md) · [One-page summary](docs/onepager.md) · [Fusion results](1-fusion/results/fusion-result.md) |

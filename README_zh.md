@@ -4,7 +4,7 @@
 
 | 一眼看懂 | |
 |---|---|
-| **做了什么** | 用 **LeWM**（Le World Model，一种基于 JEPA 的世界模型）的潜空间价值头（value head）替换 **NavDP**（图像目标导航策略）内置的 critic，在 Habitat 中做闭环导航评测。 |
+| **做了什么** | 用 **LeWM**（Le World Model，一种基于 JEPA 的世界模型）的潜空间价值头（value head，为候选轨迹打分的价值网络）替换 **NavDP**（图像目标导航策略）内置的 critic（轨迹打分器），在 Habitat 中做闭环导航评测。 |
 | **主要发现** | 成功率没有显著提升。瓶颈不在世界模型预测，而在**方向读出**：潜变量距离与目标距离的相关系数达 **0.970**，但方向误差 **17.20°**（还不如 15.68° 的平凡基线）。把真实相对位置喂进去，成功率从 **72.4% 跳到 96.5%**。 |
 | **为什么值得看** | 一套可复用的评测协议：同 episode 配对控制、McNemar 检验、对负结果的诚实分析。 |
 | **接着看** | [English README](README.md) · [一页摘要](docs/onepager.md) · [Fusion 结果](1-fusion/results/fusion-result.md) |
