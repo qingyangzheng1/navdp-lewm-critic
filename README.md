@@ -1,8 +1,15 @@
 # NavDP + LeWM: World-Model Critic for Image-Goal Navigation
 
-Replace the built-in critic of **NavDP** (image-goal navigation policy) with a value head from **LeWM** (Le World Model, a JEPA-based world model), and measure whether closed-loop navigation improves.
+**A closed-loop evaluation of world-model critics — and a diagnosis of why a better latent does not automatically make a better navigator.**
 
-> **TL;DR** — No primary metric improved significantly. The best variant is within noise: **+3.5 pp** success on Replica, with a significantly shorter terminal distance (133:85, p=0.001). On Matterport3D the gain vanishes and paths get longer. The bottleneck is not world-model prediction but **inferring travel direction from the goal image**: give the direction geometrically and success jumps from 72.4% to 96.5%.
+| At a glance | |
+|---|---|
+| **What** | Replace the built-in critic of **NavDP** (an image-goal navigation policy) with a value head from **LeWM** (Le World Model, a JEPA-based world model), then measure closed-loop navigation in Habitat. |
+| **Headline** | No significant success-rate gain. The bottleneck is not world-model prediction but **direction read-out**: latent distance correlates with goal distance at **0.970**, yet direction error is **17.20°** (worse than the 15.68° trivial baseline). Give the direction geometrically and success jumps from **72.4% to 96.5%**. |
+| **Why it matters** | A reusable protocol for deciding whether a world model actually helps a policy: same-episode paired control, McNemar tests, and an honest analysis of negative results. |
+| **Read next** | [中文版 README](README_zh.md) · [One-page summary](docs/onepager.md) · [Fusion results](1-fusion/results/fusion-result.md) |
+
+> **TL;DR** — Negative result, positive methodology. The best variant is within noise: **+3.5 pp** success on Replica, with a significantly shorter terminal distance (133:85, p=0.001); the gain vanishes on Matterport3D and paths get longer. The diagnosis: a **direction blind spot**, not world-model quality.
 
 ---
 
@@ -25,6 +32,19 @@ The four negative results worth citing:
 - Initial value head: **−6.1 pp** on Replica (p=0.020) and **−6.2 pp** on HSSD (p=0.023).
 - Multi-view direction estimation: **−25.7 pp** in the long-range bin (p=0.004).
 - Stuck-recovery informative perturbation: **−10.1 pp**.
+
+### Scope and numbers
+
+Headline numbers are defined here so that the README, the project report and any résumé quote the same quantities.
+
+| Number | Definition | Where to verify |
+|---|---|---|
+| **3 variants** | `1-fusion`, `2-inverse-dynamics`, `3-opf` — the three self-contained codebases in this repository | each variant folder |
+| **6 runnable configurations** | 3 variants × 2 scorer modes: the original NavDP critic (`pure`) and the LeWM value head (`value_head`) | `run_parallel.sh` mode argument; `demo/run.sh` runs both modes |
+| **15 evaluated routes** | 15 output-layer intervention routes evaluated in the project report: 0 significant improvements, 4 significant degradations | full route table in the project report; the four cited negatives are in [`1-fusion/results/negative-results.md`](1-fusion/results/negative-results.md) |
+| **3,018 paired comparisons** | sum of documented pair counts across eight runs: 228 + 400 + 722 + 246 + 422 + 722 + 228 + 50. Episode sets overlap between runs, so the number of independent episodes is smaller | [`fusion-result.md`](1-fusion/results/fusion-result.md), [`negative-results.md`](1-fusion/results/negative-results.md), [`inverse-dynamics-result.md`](2-inverse-dynamics/results/inverse-dynamics-result.md) |
+| **0.970** | Pearson correlation between latent distance and goal distance after the normalization fix (open loop, `1-fusion`) | [`1-fusion/README.md`](1-fusion/README.md) |
+| **17.20° / 15.68°** | direction read-out error vs. the trivial baseline | project report |
 
 ### Why it does not improve: the direction blind spot
 
@@ -50,11 +70,18 @@ The selection stage has at least ~7.4 pp of headroom, while the direction-input 
 
 The largest negative result is also informative. Root cause of the **initial value head**: three inconsistent normalization paths silently dropped affine parameters (weights use LayerNorm, inference passed `None`/Identity, training used BatchNorm1d; `strict=False` loading reported nothing). After aligning them, open-loop correlation went from near-random to 0.97 and the closed-loop result moved from "significantly worse" to "on par / slightly better". This is the single most valuable debugging lesson in the project.
 
+### Why this matters for embodied AI
+
+- **World models must be judged closed-loop.** A latent that predicts distance almost perfectly (0.970) can still be useless for control; the paired protocol here catches exactly that gap.
+- **Critics are policy evaluation.** The value head is the trajectory-scoring component used in reinforcement learning and imitation learning; replacing it cleanly isolates its effect on the policy.
+- **Negative results are engineering evidence.** The normalization bug — three inconsistent paths plus a silent `strict=False` load — is a reusable lesson for any JEPA / world-model stack.
+- **The evaluation harness transfers.** Same-episode pairing, McNemar exact tests and material × distance bins are task-agnostic; they apply to manipulation and VLA evaluation as well.
+
 ---
 
 ## Repository layout
 
-Three runnable variants: the fusion baseline plus two extensions of it.
+Three runnable variants (six runnable configurations: 3 variants × 2 scorer modes): the fusion baseline plus two extensions of it.
 
 ```
 navdp-lewm-critic/
@@ -89,6 +116,12 @@ bash demo/run.sh          # start server -> one frame -> plots -> stop
 
 Environment: Python 3.10+, PyTorch 2.4 (tested with CUDA 11.8). One GPU is enough for inference; training the 15M-parameter world model takes a few hours on a single GPU.
 Closed-loop evaluation additionally requires Habitat-Lab / Habitat-Sim, which are not part of `requirements.txt`; install them following the official Habitat instructions and point `WB_PY_HABITAT` at that interpreter.
+
+### Evaluation protocol
+
+- **Paired control:** the same episode, the same input frame and the same seed; only the trajectory scorer changes. Reported runs use `--seeds 0`.
+- **Primary metric:** SR@1.5. Significance is the McNemar exact test on discordant pairs (α = 0.05); distance metrics use a sign test.
+- **Bins:** results are reported by material × distance so that an aggregate gain cannot hide a failure in one regime.
 
 ## Upstream projects
 
@@ -135,6 +168,11 @@ Note: MP3D in this repository is **Matterport3D**, not the newer HM3D (Habitat-M
 **World-model training data** are HDF5 tables converted from those trajectories: `replica_trajectory_test/navdp_replica.h5`, `hssd_trajectory_test/navdp_hssd.h5`, and `matterport_trajectory_test/navdp_matterport.h5`. Override the placeholder paths in `lewm_training/config/train/data/tworoom.yaml` via `data.dataset.filenames=[...]`, or set `WB_H5` when training the value head. Habitat-Lab / Habitat-Sim are installed separately (<https://github.com/facebookresearch/habitat-lab>); point `WB_PY_HABITAT` at that interpreter.
 
 `demo/` needs **no dataset** (it ships one episode's single frame) but it does need the weights above.
+
+## Reports
+
+- [One-page summary (中文)](docs/onepager.md) — the one-page version for a quick read.
+- The full Chinese technical report (~15,000 characters, 15 route comparisons) is available on request; it is not committed to this repository.
 
 ## License
 
