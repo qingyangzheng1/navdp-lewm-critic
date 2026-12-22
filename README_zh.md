@@ -33,14 +33,14 @@
 - 多视角方向估计：长距离分档 **−25.7 pp**（p=0.004）。
 - Stuck-recovery informative perturbation：**−10.1 pp**。
 
-## 数字口径（3 / 6 / 15 / 3018 / 0.970）
+## 数字口径（3 / 6 / 15 / 1600+ / 0.970）
 
 | 数字 | 定义 | 在哪里核对 |
 |---|---|---|
 | **3 个变体** | `1-fusion`、`2-inverse-dynamics`、`3-opf`，三个自包含代码库 | 各变体目录 |
 | **6 个可运行配置** | 3 个变体 × 2 种评分模式：原生 NavDP critic（`pure`）与 LeWM 价值头（`value_head`） | `run_parallel.sh` 的 mode 参数；`demo/run.sh` 会跑两种模式 |
 | **15 组技术路线** | 项目报告中的 15 条输出层干预路线：0 个显著提升、4 个显著退化 | 完整路线表在项目报告中；四个负结果见 [`1-fusion/results/negative-results.md`](1-fusion/results/negative-results.md) |
-| **3,018 次配对比较** | 8 组已记录实验的配对数之和：228 + 400 + 722 + 246 + 422 + 722 + 228 + 50；不同实验的 episode 集合有重叠，独立 episode 数更少 | [`fusion-result.md`](1-fusion/results/fusion-result.md)、[`negative-results.md`](1-fusion/results/negative-results.md)、[`inverse-dynamics-result.md`](2-inverse-dynamics/results/inverse-dynamics-result.md) |
+| **1,600+ 组配对实验** | 项目总结采用的保守口径；8 组已记录实验合计 **3,018 次配对评测**（228 + 400 + 722 + 246 + 422 + 722 + 228 + 50），不同实验的 episode 集合有重叠 | [`fusion-result.md`](1-fusion/results/fusion-result.md)、[`negative-results.md`](1-fusion/results/negative-results.md)、[`inverse-dynamics-result.md`](2-inverse-dynamics/results/inverse-dynamics-result.md) |
 | **0.970** | 归一化修复后，潜变量距离与目标距离的 Pearson 相关系数（开环，`1-fusion`） | [`1-fusion/README.md`](1-fusion/README.md) |
 | **17.20° / 15.68°** | 方向读出误差 vs. 平凡基线 | 项目报告 |
 
