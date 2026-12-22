@@ -26,7 +26,7 @@
 
 - 潜变量距离与目标距离相关系数 **0.970**（世界模型「知道在哪」）。
 - 但方向读出误差 **17.20°**，劣于 15.68° 的平凡基线（「不知道往哪走」）。
-- 用真实相对位置替换目标图像，成功率 **+17.1 pp**；几何 oracle 达 **96.5%**（环境上限 96.9%）。
+- 用真实相对位置替换目标图像，成功率 **+17.1 pp**；几何 oracle 达 **96.5%**（环境上限 96.9%；改变执行方式的上界参照）。
 - **15 组评测路线：0 个显著提升，4 个显著退化**——这是负结果，但也是可复用的评测证据。
 
 ## 为什么对具身智能有用
@@ -40,7 +40,7 @@
 - 仓库：<https://github.com/qingyangzheng1/navdp-lewm-critic>
 - 三个变体：`1-fusion/`、`2-inverse-dynamics/`、`3-opf/`
 - 快速开始：`pip install -r requirements.txt && cd 1-fusion && bash demo/run.sh`
-- 完整说明：[README_zh.md](../README_zh.md) ｜ [English README](../README.md)
+- 完整说明：[README_zh.md](../README_zh.md) ｜ [English README](../README.md) ｜ [技术架构](architecture.md) ｜ [评测协议](evaluation.md) ｜ [主要发现](findings.md) ｜ [复现与版本](reproducibility.md)
 
 ## 边界
 

@@ -5,11 +5,19 @@
 | At a glance | |
 |---|---|
 | **What** | Replace the built-in critic of **NavDP** (an image-goal navigation policy) — the module that scores candidate trajectories — with a value head from **LeWM** (Le World Model, a JEPA-based world model), then measure closed-loop navigation in Habitat. |
-| **Headline** | No significant success-rate gain. The bottleneck is not world-model prediction but **direction read-out**: latent distance correlates with goal distance at **0.970**, yet direction error is **17.20°** (worse than the 15.68° trivial baseline). Give the direction geometrically and success jumps from **72.4% to 96.5%**. |
+| **Headline** | No significant success-rate gain. The bottleneck is not world-model prediction but **direction read-out**: latent distance correlates with goal distance at **0.970**, yet direction error is **17.20°** (worse than the 15.68° trivial baseline). A geometric oracle that walks the shortest navmesh path reaches **96.5%** (environment ceiling 96.9%). |
 | **Why it matters** | A reusable protocol for deciding whether a world model actually helps a policy: same-episode paired control, McNemar tests, and an honest analysis of negative results. |
 | **Read next** | [中文版 README](README_zh.md) · [One-page summary](docs/onepager.md) · [Fusion results](1-fusion/results/fusion-result.md) |
 
 > **TL;DR** — Negative result, positive methodology. The best variant is within noise: **+3.5 pp** success on Replica, with a significantly shorter terminal distance (133:85, p=0.001); the gain vanishes on Matterport3D and paths get longer. The diagnosis: a **direction blind spot**, not world-model quality.
+
+## Documentation
+
+- [One-page summary](docs/onepager.md) — the quick read.
+- [Architecture and design](docs/architecture.md) — dual-scorer setup, inverse-dynamics head, OPF, version history.
+- [Evaluation protocol](docs/evaluation.md) — pairing, metrics, statistics, noise calibration.
+- [Findings](docs/findings.md) — all 15 routes, significance archive, control points, attribution.
+- [Reproducibility](docs/reproducibility.md) — six snapshots, normalization matrix, verification, limitations.
 
 ---
 
@@ -27,9 +35,10 @@ All gains use paired evaluation on the same episode and the same input frame, ch
 
 **Across 15 evaluated routes: 0 significant improvements, 4 significant degradations.**
 
-The four negative results worth citing:
+The four significant degradations worth citing:
 
-- Initial value head: **−6.1 pp** on Replica (p=0.020) and **−6.2 pp** on HSSD (p=0.023).
+- Initial value head on Replica: **−6.1 pp** (p=0.020).
+- Initial value head on HSSD: **−6.2 pp** (p=0.023).
 - Multi-view direction estimation: **−25.7 pp** in the long-range bin (p=0.004).
 - Stuck-recovery informative perturbation: **−10.1 pp**.
 
@@ -41,7 +50,7 @@ Headline numbers are defined here so that the README, the project report and any
 |---|---|---|
 | **3 variants** | `1-fusion`, `2-inverse-dynamics`, `3-opf` — the three self-contained codebases in this repository | each variant folder |
 | **6 runnable configurations** | 3 variants × 2 scorer modes: the original NavDP critic (`pure`) and the LeWM value head (`value_head`) | `run_parallel.sh` mode argument; `demo/run.sh` runs both modes |
-| **15 evaluated routes** | 15 output-layer intervention routes evaluated in the project report: 0 significant improvements, 4 significant degradations | full route table in the project report; the four cited negatives are in [`1-fusion/results/negative-results.md`](1-fusion/results/negative-results.md) |
+| **15 evaluated routes** | 15 intervention routes evaluated in the project report: **10 output-layer + 3 structure/training + 2 control/exploration**; 0 significant improvements, 4 significant degradations | [Findings](docs/findings.md) |
 | **1,600+ paired experiments** | the conservative count used in the project summary; the eight documented runs contain **3,018 pair evaluations** in total (228 + 400 + 722 + 246 + 422 + 722 + 228 + 50), and episode sets overlap between runs | [`fusion-result.md`](1-fusion/results/fusion-result.md), [`negative-results.md`](1-fusion/results/negative-results.md), [`inverse-dynamics-result.md`](2-inverse-dynamics/results/inverse-dynamics-result.md) |
 | **0.970** | Pearson correlation between latent distance and goal distance after the normalization fix (open loop, `1-fusion`) | [`1-fusion/README.md`](1-fusion/README.md) |
 | **17.20° / 15.68°** | direction read-out error vs. the trivial baseline | project report |
@@ -60,7 +69,7 @@ Four control points locate the headroom:
 |---|---|---|---|
 | 72.4% | 79.8% (lower bound) | 96.5% | 96.9% |
 
-The selection stage has at least ~7.4 pp of headroom, while the direction-input stage is ~24 pp away. Fifteen output-layer interventions failed because they only reshuffle candidates inside a pool whose ceiling is unknown and probably low.
+The selection stage has at least ~7.4 pp of headroom. The gap from the baseline to the geometric oracle is ~24 pp, but that oracle changes both the direction input and the execution itself, so it is an upper-bound reference rather than a pure readout gain. Fifteen output-layer interventions failed because they only reshuffle candidates inside a pool whose ceiling is unknown and probably low.
 
 ### Three methodological lessons
 
@@ -81,7 +90,7 @@ The largest negative result is also informative. Root cause of the **initial val
 
 ## Repository layout
 
-Three runnable variants (six runnable configurations: 3 variants × 2 scorer modes): the fusion baseline plus two extensions of it.
+Three runnable variants: the fusion baseline plus two extensions of it. Each variant supports two scorer modes (`pure` and `value_head`), i.e. six runnable configurations. The full project workspace contained six code snapshots (2 upstream + 4 modified); this repository publishes the three modified variants: **04 → `1-fusion`**, **05 → `2-inverse-dynamics`**, **06 → `3-opf`** (see [Reproducibility](docs/reproducibility.md)).
 
 ```
 navdp-lewm-critic/
@@ -169,10 +178,20 @@ Note: MP3D in this repository is **Matterport3D**, not the newer HM3D (Habitat-M
 
 `demo/` needs **no dataset** (it ships one episode's single frame) but it does need the weights above.
 
+## Limitations
+
+- **HSSD was not rerun after the normalization fix.** Post-fix closed-loop results cover Replica and Matterport3D only.
+- **Matterport3D fusion was evaluated on 400 of 722 episodes** in the partial run (55%); the full 722-pair rerun is −3.0 pp (SR p=0.063, SPL −0.042 significant).
+- **OPF has no closed-loop result under the current metric.** The branch is a mechanism and training-side contribution only.
+- **Inverse dynamics was trained for 3 epochs as a diagnostic**; the 50-pair efficiency signal is not significant and the larger runs are flat.
+- **Simulation only.** All closed-loop results are in Habitat; no real-robot or sim-to-real evaluation was performed.
+- **v1 is not published** because its results came from a broken normalization path; see [Reproducibility](docs/reproducibility.md).
+
 ## Reports
 
 - [One-page summary (中文)](docs/onepager.md) — the one-page version for a quick read.
-- The full Chinese technical report (~15,000 characters, 15 route comparisons) is available on request; it is not committed to this repository.
+- [Findings](docs/findings.md) — full route table, significance archive, control points and attribution.
+- The full Chinese technical report (15 route comparisons, about 20 pages) is available on request; it is not committed to this repository.
 
 ## License
 

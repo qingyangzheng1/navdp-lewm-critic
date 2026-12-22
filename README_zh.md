@@ -5,11 +5,21 @@
 | 一眼看懂 | |
 |---|---|
 | **做了什么** | 用 **LeWM**（Le World Model，一种基于 JEPA 的世界模型）的潜空间价值头（value head，为候选轨迹打分的价值网络）替换 **NavDP**（图像目标导航策略）内置的 critic（轨迹打分器），在 Habitat 中做闭环导航评测。 |
-| **主要发现** | 成功率没有显著提升。瓶颈不在世界模型预测，而在**方向读出**：潜变量距离与目标距离的相关系数达 **0.970**，但方向误差 **17.20°**（还不如 15.68° 的平凡基线）。把真实相对位置喂进去，成功率从 **72.4% 跳到 96.5%**。 |
+| **主要发现** | 成功率没有显著提升。瓶颈不在世界模型预测，而在**方向读出**：潜变量距离与目标距离的相关系数达 **0.970**，但方向误差 **17.20°**（还不如 15.68° 的平凡基线）。用真实相对位置替换目标图像可提升 **17.1 pp**；沿 navmesh 最短路径行走的几何 oracle 成功率达 **96.5%**（环境上限 96.9%）。 |
 | **为什么值得看** | 一套可复用的评测协议：同 episode 配对控制、McNemar 检验、对负结果的诚实分析。 |
 | **接着看** | [English README](README.md) · [一页摘要](docs/onepager.md) · [Fusion 结果](1-fusion/results/fusion-result.md) |
 
 > **一句话结论**：负结果，正方法。最好的变体也在噪声范围内：Replica 成功率 **+3.5 pp**（p=0.152），但终点距离显著更近（133:85，p=0.001）；Matterport3D 上增益消失、路径变长。诊断指向**方向盲区**，而非世界模型质量。
+
+## 文档
+
+以下技术文档为英文；中文概要见本页与一页摘要。
+
+- [一页摘要](docs/onepager.md)
+- [技术架构](docs/architecture.md) — 双评分器、逆动力学头、OPF、版本演进
+- [评测协议](docs/evaluation.md) — 配对、指标、统计、噪声校准
+- [主要发现](docs/findings.md) — 15 条路线、显著性归档、四个对照点、四层归因
+- [复现与版本](docs/reproducibility.md) — 六个快照、归一化矩阵、验证与限制
 
 ---
 
@@ -27,9 +37,10 @@
 
 **15 组评测路线：0 个显著提升，4 个显著退化。**
 
-四个值得引用的负结果：
+四个值得引用的显著退化结果：
 
-- 初始 value head：Replica **−6.1 pp**（p=0.020）、HSSD **−6.2 pp**（p=0.023）。
+- 初始 value head（Replica）：**−6.1 pp**（p=0.020）。
+- 初始 value head（HSSD）：**−6.2 pp**（p=0.023）。
 - 多视角方向估计：长距离分档 **−25.7 pp**（p=0.004）。
 - Stuck-recovery informative perturbation：**−10.1 pp**。
 
@@ -39,7 +50,7 @@
 |---|---|---|
 | **3 个变体** | `1-fusion`、`2-inverse-dynamics`、`3-opf`，三个自包含代码库 | 各变体目录 |
 | **6 个可运行配置** | 3 个变体 × 2 种评分模式：原生 NavDP critic（`pure`）与 LeWM 价值头（`value_head`） | `run_parallel.sh` 的 mode 参数；`demo/run.sh` 会跑两种模式 |
-| **15 组技术路线** | 项目报告中的 15 条输出层干预路线：0 个显著提升、4 个显著退化 | 完整路线表在项目报告中；四个负结果见 [`1-fusion/results/negative-results.md`](1-fusion/results/negative-results.md) |
+| **15 组技术路线** | 项目报告中的 15 条评估路线（**10 条输出层 + 3 条结构/训练 + 2 条控制/探索**）：0 个显著提升、4 个显著退化 | [主要发现](docs/findings.md)；四个负结果见 [`1-fusion/results/negative-results.md`](1-fusion/results/negative-results.md) |
 | **1,600+ 组配对实验** | 项目总结采用的保守口径；8 组已记录实验合计 **3,018 次配对评测**（228 + 400 + 722 + 246 + 422 + 722 + 228 + 50），不同实验的 episode 集合有重叠 | [`fusion-result.md`](1-fusion/results/fusion-result.md)、[`negative-results.md`](1-fusion/results/negative-results.md)、[`inverse-dynamics-result.md`](2-inverse-dynamics/results/inverse-dynamics-result.md) |
 | **0.970** | 归一化修复后，潜变量距离与目标距离的 Pearson 相关系数（开环，`1-fusion`） | [`1-fusion/README.md`](1-fusion/README.md) |
 | **17.20° / 15.68°** | 方向读出误差 vs. 平凡基线 | 项目报告 |
@@ -58,7 +69,7 @@
 |---|---|---|---|
 | 72.4% | 79.8%（下界） | 96.5% | 96.9% |
 
-选择阶段至少有约 **7.4 pp** 的空间，而方向输入阶段差约 **24 pp**。15 个输出层干预都没有成功，因为它们只是在候选池里重新排序，而候选池的上限未知且可能很低。
+选择阶段至少有约 **7.4 pp** 的空间；基线到几何 oracle 的落差约 **24 pp**，但该 oracle 同时改变了方向输入与执行方式，只能作为上界参照，不是纯读出增益。15 个输出层干预都没有成功，因为它们只是在候选池里重新排序，而候选池的上限未知且可能很低。
 
 ## 三条方法论教训
 
@@ -78,7 +89,7 @@ navdp-lewm-critic/
 └── 3-opf/                 1-fusion + 正交因子投影（OPF）
 ```
 
-每个变体都是自包含的：`code/`、`demo/`、训练代码，以及（有结果的）`results/` 和对应 `README.md`。每个变体都支持 `pure`（原生 NavDP critic）与 `value_head`（LeWM 价值头）两种评分模式，因此共 **6 个可运行配置**。
+每个变体都是自包含的：`code/`、`demo/`、训练代码，以及（有结果的）`results/` 和对应 `README.md`。每个变体都支持 `pure`（原生 NavDP critic）与 `value_head`（LeWM 价值头）两种评分模式，因此共 **6 个可运行配置**。项目完整工作区另有 **6 个代码快照**（2 个上游原版 + 4 个改装版本）；本仓库发布三个改装版本：**04 → `1-fusion`**、**05 → `2-inverse-dynamics`**、**06 → `3-opf`**，详见[复现与版本](docs/reproducibility.md)。
 
 ## 快速开始
 
@@ -116,7 +127,17 @@ bash demo/run.sh          # 起服务 -> 单帧 -> 可视化 -> 停止
 ## 报告
 
 - [一页摘要](docs/onepager.md)：适合快速浏览。
-- 完整中文技术报告约 1.5 万字（含 15 组技术路线对比），可联系作者获取；当前未提交到仓库。
+- [主要发现](docs/findings.md)：15 条路线、显著性归档、四个对照点与四层归因。
+- 完整中文技术报告（含 15 组技术路线对比，约 20 页）可联系作者获取；当前未提交到仓库。
+
+## 已知限制
+
+- **HSSD 未在修复后的口径下重跑。** 修复后的闭环结果只覆盖 Replica 与 Matterport3D。
+- **Matterport3D 的 fusion 评测只覆盖 400/722 条 episode（55%）**；完整 722 对重跑为 −3.0 pp（SR p=0.063，SPL −0.042 显著）。
+- **OPF 在当前口径下没有闭环结果**，只完成机制与训练侧验证。
+- **逆动力学只训练了 3 个 epoch（诊断规模）**；50 对的效率信号不显著，更大样本上与基线持平。
+- **仅仿真评测。** 全部闭环结果都在 Habitat 中完成，未做真机或 sim-to-real 验证。
+- **v1 未发布**，因为其结果来自存在缺陷的归一化路径；见[复现与版本](docs/reproducibility.md)。
 
 ## 上游项目与许可
 
